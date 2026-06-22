@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ghép Hình E-ink</string>
+
+    <string name="new_game">Chơi mới</string>
+    <string name="size">Cỡ</string>
+    <string name="mode">Kiểu</string>
+    <string name="pick_image">Chọn ảnh</string>
+    <string name="refresh">Làm mới màn</string>
+
+    <string name="mode_number">Số</string>
+    <string name="mode_image">Ảnh</string>
+
+    <string name="moves">Bước</string>
+    <string name="time">Giờ</string>
+
+    <string name="win_title">Hoàn thành!</string>
+    <string name="win_message">Bạn đã ghép xong trong %1$d bước, %2$s.</string>
+    <string name="ok">OK</string>
+
+    <string name="hint_tap">Chạm vào ô cạnh ô trống để trượt</string>
+</resources>
