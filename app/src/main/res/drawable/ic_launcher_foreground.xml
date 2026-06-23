@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 8 miếng ghép màu trắng (bỏ ô góc trên-trái) -->
+    <path
+        android:fillColor="#FAFAFA"
+        android:pathData="M44.8,24.8 L63.2,24.8 L63.2,43.2 L44.8,43.2 Z
+            M64.8,24.8 L83.2,24.8 L83.2,43.2 L64.8,43.2 Z
+            M24.8,44.8 L43.2,44.8 L43.2,63.2 L24.8,63.2 Z
+            M44.8,44.8 L63.2,44.8 L63.2,63.2 L44.8,63.2 Z
+            M64.8,44.8 L83.2,44.8 L83.2,63.2 L64.8,63.2 Z
+            M24.8,64.8 L43.2,64.8 L43.2,83.2 L24.8,83.2 Z
+            M44.8,64.8 L63.2,64.8 L63.2,83.2 L44.8,83.2 Z
+            M64.8,64.8 L83.2,64.8 L83.2,83.2 L64.8,83.2 Z" />
+
+    <!-- Ô trống ở góc trên-trái: chỉ vẽ viền -->
+    <path
+        android:strokeColor="#FAFAFA"
+        android:strokeWidth="2.4"
+        android:fillColor="#00000000"
+        android:pathData="M24.8,24.8 L43.2,24.8 L43.2,43.2 L24.8,43.2 Z" />
+</vector>
