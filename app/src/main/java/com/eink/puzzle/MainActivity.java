@@ -28,10 +28,12 @@ public class MainActivity extends Activity implements PuzzleView.OnGameEventList
 
     private static final int REQ_PICK_IMAGE = 1001;
     private static final int[] SIZES = {3, 4, 5};
+    private static final String PREFS = "eink_puzzle_prefs";
+    private static final String KEY_COLOR_MODE = "color_mode";
 
     private PuzzleView puzzle;
     private TextView txtMoves, txtTime;
-    private Button btnSize, btnMode;
+    private Button btnSize, btnMode, btnTheme;
     private LinearLayout root;
 
     private int sizeIndex = 1;            // mặc định 4x4 (giống ảnh Sonic)
@@ -60,20 +62,28 @@ public class MainActivity extends Activity implements PuzzleView.OnGameEventList
         txtTime = findViewById(R.id.txtTime);
         btnSize = findViewById(R.id.btnSize);
         btnMode = findViewById(R.id.btnMode);
+        btnTheme = findViewById(R.id.btnTheme);
 
         puzzle.setOnGameEventListener(this);
 
         findViewById(R.id.btnNew).setOnClickListener(v -> startNewGame());
         btnSize.setOnClickListener(v -> cycleSize());
         btnMode.setOnClickListener(v -> toggleMode());
+        btnTheme.setOnClickListener(v -> toggleTheme());
         findViewById(R.id.btnPick).setOnClickListener(v -> pickImage());
         findViewById(R.id.btnRefresh).setOnClickListener(v -> einkFullRefresh());
+
+        // Khôi phục chế độ hiển thị đã lưu (mặc định E-ink cho máy đọc sách)
+        boolean colorMode = getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getBoolean(KEY_COLOR_MODE, false);
+        puzzle.setColorMode(colorMode);
 
         // Ảnh mặc định để chơi kiểu "Ảnh" ngay cả khi chưa chọn từ thư viện
         puzzle.setSourceBitmap(buildDefaultBitmap(600));
 
         updateSizeLabel();
         updateModeLabel();
+        updateThemeLabel();
         startNewGame();
     }
 
@@ -110,6 +120,25 @@ public class MainActivity extends Activity implements PuzzleView.OnGameEventList
     private void updateModeLabel() {
         String m = puzzle.isImageMode() ? getString(R.string.mode_image) : getString(R.string.mode_number);
         btnMode.setText(getString(R.string.mode) + ": " + m);
+    }
+
+    private void toggleTheme() {
+        boolean toColor = !puzzle.isColorMode();
+        puzzle.setColorMode(toColor);
+        getSharedPreferences(PREFS, MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_COLOR_MODE, toColor)
+                .apply();
+        updateThemeLabel();
+        if (!toColor) {
+            // Khi quay về E-ink, chớp màn để xoá bóng mờ màu còn sót
+            einkFullRefresh();
+        }
+    }
+
+    private void updateThemeLabel() {
+        String t = puzzle.isColorMode() ? getString(R.string.theme_color) : getString(R.string.theme_eink);
+        btnTheme.setText(getString(R.string.theme) + ": " + t);
     }
 
     private void updateTime() {

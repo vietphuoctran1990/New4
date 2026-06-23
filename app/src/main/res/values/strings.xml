@@ -11,6 +11,10 @@
     <string name="mode_number">Số</string>
     <string name="mode_image">Ảnh</string>
 
+    <string name="theme">Màn hình</string>
+    <string name="theme_eink">E-ink</string>
+    <string name="theme_color">Màu</string>
+
     <string name="moves">Bước</string>
     <string name="time">Giờ</string>
 

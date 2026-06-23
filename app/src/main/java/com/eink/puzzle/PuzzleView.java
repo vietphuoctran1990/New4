@@ -30,7 +30,22 @@ public class PuzzleView extends View {
 
     private PuzzleGame game = new PuzzleGame(4);
     private boolean imageMode = false;
+    private boolean colorMode = false;    // false = E-ink (đen/trắng), true = Màu
     private Bitmap sourceBitmap;          // ảnh gốc đã cắt vuông (có thể null)
+
+    /** Bảng màu cho miếng số ở chế độ Màu (tương phản tốt, chữ trắng nổi rõ). */
+    private static final int[] PALETTE = {
+            0xFF1565C0, // xanh dương
+            0xFF2E7D32, // xanh lá
+            0xFFC62828, // đỏ
+            0xFFF9A825, // vàng nghệ
+            0xFF6A1B9A, // tím
+            0xFF00838F, // xanh mòng két
+            0xFFD84315, // cam đậm
+            0xFFAD1457, // hồng
+            0xFF283593, // chàm
+            0xFF558B2F  // xanh cốm
+    };
 
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -107,6 +122,18 @@ public class PuzzleView extends View {
         invalidate();
     }
 
+    public boolean isColorMode() {
+        return colorMode;
+    }
+
+    /** Bật chế độ Màu (cho điện thoại) hoặc tắt để về E-ink đen/trắng. */
+    public void setColorMode(boolean enabled) {
+        this.colorMode = enabled;
+        setBackgroundColor(enabled ? 0xFFF5F5F5 : Color.WHITE);
+        parkPaint.setColor(enabled ? 0xFF9E9E9E : Color.BLACK);
+        invalidate();
+    }
+
     /** Gán ảnh nguồn; ảnh sẽ được cắt thành hình vuông trước khi dùng. */
     public void setSourceBitmap(Bitmap bmp) {
         this.sourceBitmap = cropToSquare(bmp);
@@ -162,6 +189,7 @@ public class PuzzleView extends View {
         // Khung ngoài dày bao quanh lưới ảnh (các hàng 1..n)
         Paint outer = new Paint(borderPaint);
         outer.setStrokeWidth(6f);
+        outer.setColor(colorMode ? 0xFF37474F : Color.BLACK);
         int gridTop = boardTop + cell;
         canvas.drawRect(boardLeft, gridTop,
                 boardLeft + cols * cell, boardTop + rows * cell, outer);
@@ -191,10 +219,22 @@ public class PuzzleView extends View {
     }
 
     private void drawNumberTile(Canvas canvas, int value, int left, int top, int right, int bottom) {
-        canvas.drawRect(left, top, right, bottom, fillPaint);
-        canvas.drawRect(left + 2, top + 2, right - 2, bottom - 2, borderPaint);
         float cx = (left + right) / 2f;
         float cy = (top + bottom) / 2f - (textPaint.ascent() + textPaint.descent()) / 2f;
+        if (colorMode) {
+            // Miếng màu, bo góc, chữ trắng
+            fillPaint.setColor(PALETTE[(value - 1) % PALETTE.length]);
+            float r = cell * 0.12f;
+            RectF rect = new RectF(left + 3, top + 3, right - 3, bottom - 3);
+            canvas.drawRoundRect(rect, r, r, fillPaint);
+            fillPaint.setColor(Color.WHITE);
+            textPaint.setColor(Color.WHITE);
+        } else {
+            // E-ink: nền trắng, viền đen, chữ đen
+            canvas.drawRect(left, top, right, bottom, fillPaint);
+            canvas.drawRect(left + 2, top + 2, right - 2, bottom - 2, borderPaint);
+            textPaint.setColor(Color.BLACK);
+        }
         canvas.drawText(String.valueOf(value), cx, cy, textPaint);
     }
 

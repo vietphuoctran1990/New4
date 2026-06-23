@@ -87,6 +87,17 @@
             android:textColor="@android:color/black"
             android:background="@android:color/white"
             android:text="Cỡ: 4×4" />
+
+        <Button
+            android:id="@+id/btnTheme"
+            android:layout_width="0dp"
+            android:layout_height="64dp"
+            android:layout_weight="1"
+            android:layout_margin="4dp"
+            android:textSize="18sp"
+            android:textColor="@android:color/black"
+            android:background="@android:color/white"
+            android:text="Màn hình: E-ink" />
     </LinearLayout>
 
     <!-- Hàng nút điều khiển 2 -->
