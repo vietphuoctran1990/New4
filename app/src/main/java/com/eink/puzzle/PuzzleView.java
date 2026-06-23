@@ -4,18 +4,22 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 
 /**
  * View vẽ bàn ghép hình. Tối ưu cho e-ink:
  *  - Chỉ dùng đen/trắng, viền dày, không đổ bóng, không gradient.
  *  - KHÔNG có hoạt ảnh trượt: mỗi nước đi vẽ lại tức thì một lần -> tránh bóng mờ.
- *  - Chạm-để-đi (tap) thay vì kéo, giảm số lần làm tươi màn hình.
+ *  - Điều khiển bằng KÉO–GẠT (vuốt) từng miếng về phía ô trống.
+ *
+ * Bàn cờ dạng "lá cờ": một ô đỗ (ô trống) ở góc trên–trái, bên dưới là lưới ảnh n×n.
  */
 public class PuzzleView extends View {
 
@@ -30,24 +34,31 @@ public class PuzzleView extends View {
 
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint parkPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
 
-    private int boardLeft, boardTop, boardSize, cell;
+    private int boardLeft, boardTop, boardW, boardH, cell;
+    private int touchSlop;
     private OnGameEventListener listener;
+
+    // Trạng thái cử chỉ kéo–gạt
+    private float downX, downY;
+    private int downRow = -1, downCol = -1;
 
     public PuzzleView(Context context) {
         super(context);
-        init();
+        init(context);
     }
 
     public PuzzleView(Context context, AttributeSet attrs) {
         super(context, attrs);
-        init();
+        init(context);
     }
 
-    private void init() {
+    private void init(Context context) {
         setBackgroundColor(Color.WHITE);
+        touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
 
         fillPaint.setStyle(Paint.Style.FILL);
         fillPaint.setColor(Color.WHITE);
@@ -55,6 +66,12 @@ public class PuzzleView extends View {
         borderPaint.setStyle(Paint.Style.STROKE);
         borderPaint.setColor(Color.BLACK);
         borderPaint.setStrokeWidth(4f);
+
+        // Ô đỗ vẽ viền nét đứt để phân biệt với miếng ghép
+        parkPaint.setStyle(Paint.Style.STROKE);
+        parkPaint.setColor(Color.BLACK);
+        parkPaint.setStrokeWidth(3f);
+        parkPaint.setPathEffect(new DashPathEffect(new float[]{12f, 8f}, 0));
 
         textPaint.setColor(Color.BLACK);
         textPaint.setTextAlign(Paint.Align.CENTER);
@@ -77,10 +94,11 @@ public class PuzzleView extends View {
         return game.getMoves();
     }
 
-    /** Bắt đầu ván mới với cỡ bàn cho trước và xáo trộn. */
+    /** Bắt đầu ván mới với cỡ ảnh n×n và xáo trộn. */
     public void newGame(int n) {
         game.reset(n);
         game.shuffle();
+        requestLayoutBoard();
         invalidate();
     }
 
@@ -109,6 +127,12 @@ public class PuzzleView extends View {
         return Bitmap.createBitmap(bmp, x, y, s, s);
     }
 
+    private void requestLayoutBoard() {
+        if (getWidth() > 0 && getHeight() > 0) {
+            computeBoard(getWidth(), getHeight());
+        }
+    }
+
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
@@ -116,12 +140,15 @@ public class PuzzleView extends View {
     }
 
     private void computeBoard(int w, int h) {
-        boardSize = Math.min(w, h);
-        int n = game.getSize();
-        cell = boardSize / n;
-        boardSize = cell * n;                 // bo tròn cho chia hết
-        boardLeft = (w - boardSize) / 2;
-        boardTop = (h - boardSize) / 2;
+        int rows = game.getRows();
+        int cols = game.getCols();
+        int cw = w / cols;
+        int ch = h / rows;
+        cell = Math.min(cw, ch);
+        boardW = cell * cols;
+        boardH = cell * rows;
+        boardLeft = (w - boardW) / 2;
+        boardTop = (h - boardH) / 2;
         textPaint.setTextSize(cell * 0.42f);
     }
 
@@ -129,25 +156,30 @@ public class PuzzleView extends View {
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         if (cell <= 0) computeBoard(getWidth(), getHeight());
-        int n = game.getSize();
+        int rows = game.getRows();
+        int cols = game.getCols();
 
-        // Khung ngoài dày
+        // Khung ngoài dày bao quanh lưới ảnh (các hàng 1..n)
         Paint outer = new Paint(borderPaint);
         outer.setStrokeWidth(6f);
-        canvas.drawRect(boardLeft, boardTop, boardLeft + boardSize, boardTop + boardSize, outer);
+        int gridTop = boardTop + cell;
+        canvas.drawRect(boardLeft, gridTop,
+                boardLeft + cols * cell, boardTop + rows * cell, outer);
 
-        for (int row = 0; row < n; row++) {
-            for (int col = 0; col < n; col++) {
+        // Ô đỗ (0,0) phía trên: viền nét đứt cho dễ nhận biết
+        canvas.drawRect(boardLeft + 3, boardTop + 3,
+                boardLeft + cell - 3, boardTop + cell - 3, parkPaint);
+
+        for (int row = 0; row < rows; row++) {
+            for (int col = 0; col < cols; col++) {
                 int value = game.valueAt(row, col);
+                if (value == PuzzleGame.WALL || value == 0) {
+                    continue;            // tường hoặc ô trống: bỏ qua
+                }
                 int left = boardLeft + col * cell;
                 int top = boardTop + row * cell;
                 int right = left + cell;
                 int bottom = top + cell;
-
-                if (value == 0) {
-                    // Ô trống: để trắng, không viền -> dễ nhận biết trên e-ink
-                    continue;
-                }
 
                 if (imageMode && sourceBitmap != null) {
                     drawImageTile(canvas, value, left, top, right, bottom);
@@ -168,7 +200,7 @@ public class PuzzleView extends View {
 
     private void drawImageTile(Canvas canvas, int value, int left, int top, int right, int bottom) {
         int n = game.getSize();
-        // value 1..n*n-1 ánh xạ tới vị trí gốc (value-1) trên ảnh
+        // value 1..n*n ánh xạ tới vị trí gốc (value-1) trên ảnh
         int srcIndex = value - 1;
         int srcRow = srcIndex / n;
         int srcCol = srcIndex % n;
@@ -181,26 +213,71 @@ public class PuzzleView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
-        if (event.getAction() == MotionEvent.ACTION_UP) {
-            float x = event.getX();
-            float y = event.getY();
-            if (x < boardLeft || x >= boardLeft + boardSize
-                    || y < boardTop || y >= boardTop + boardSize) {
+        switch (event.getAction()) {
+            case MotionEvent.ACTION_DOWN:
+                downX = event.getX();
+                downY = event.getY();
+                int[] rc = cellAt(downX, downY);
+                downRow = rc[0];
+                downCol = rc[1];
                 return true;
+
+            case MotionEvent.ACTION_UP:
+                handleGesture(event.getX(), event.getY());
+                downRow = downCol = -1;
+                return true;
+
+            default:
+                return true;
+        }
+    }
+
+    /** Trả về {row, col} của ô tại (x,y) trên bàn, hoặc {-1,-1} nếu ngoài bàn. */
+    private int[] cellAt(float x, float y) {
+        if (x < boardLeft || x >= boardLeft + boardW
+                || y < boardTop || y >= boardTop + boardH) {
+            return new int[]{-1, -1};
+        }
+        int col = (int) ((x - boardLeft) / cell);
+        int row = (int) ((y - boardTop) / cell);
+        return new int[]{row, col};
+    }
+
+    private void handleGesture(float upX, float upY) {
+        float dx = upX - downX;
+        float dy = upY - downY;
+        float adx = Math.abs(dx);
+        float ady = Math.abs(dy);
+
+        boolean moved = false;
+
+        if (Math.max(adx, ady) >= touchSlop) {
+            // Kéo–gạt: xác định hướng vuốt chủ đạo
+            int dir;
+            if (adx >= ady) {
+                dir = dx > 0 ? PuzzleGame.DIR_RIGHT : PuzzleGame.DIR_LEFT;
+            } else {
+                dir = dy > 0 ? PuzzleGame.DIR_DOWN : PuzzleGame.DIR_UP;
             }
-            int col = (int) ((x - boardLeft) / cell);
-            int row = (int) ((y - boardTop) / cell);
-            if (game.tryMove(row, col)) {
-                invalidate();
-                if (listener != null) {
-                    listener.onMove(game.getMoves());
-                    if (game.isSolved()) {
-                        listener.onSolved(game.getMoves());
-                    }
+            // Ưu tiên gạt đúng miếng đã chạm; nếu không khớp thì gạt theo hướng
+            if (downRow >= 0 && game.tryMoveTile(downRow, downCol, dir)) {
+                moved = true;
+            } else {
+                moved = game.tryMoveDirection(dir);
+            }
+        } else if (downRow >= 0) {
+            // Chạm nhẹ: trượt miếng vừa chạm nếu kề ô trống (tiện dụng)
+            moved = game.tryMove(downRow, downCol);
+        }
+
+        if (moved) {
+            invalidate();
+            if (listener != null) {
+                listener.onMove(game.getMoves());
+                if (game.isSolved()) {
+                    listener.onSolved(game.getMoves());
                 }
             }
-            return true;
         }
-        return true;
     }
 }

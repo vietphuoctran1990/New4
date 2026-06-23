@@ -18,5 +18,5 @@
     <string name="win_message">Bạn đã ghép xong trong %1$d bước, %2$s.</string>
     <string name="ok">OK</string>
 
-    <string name="hint_tap">Chạm vào ô cạnh ô trống để trượt</string>
+    <string name="hint_tap">Kéo–gạt miếng ghép về phía ô trống để trượt</string>
 </resources>

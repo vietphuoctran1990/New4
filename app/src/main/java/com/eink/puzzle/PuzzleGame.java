@@ -3,18 +3,34 @@ package com.eink.puzzle;
 import java.util.Random;
 
 /**
- * Logic thuần cho trò ghép hình trượt (sliding puzzle) cổ điển kiểu 15-puzzle.
+ * Logic cho trò ghép hình trượt kiểu đồ chơi nhựa "huyền thoại 9x".
  *
- * tiles[i] giữ giá trị của ô tại vị trí i (i = row * n + col).
- *  - Giá trị từ 1..(n*n-1) là các mảnh.
- *  - Giá trị 0 là ô trống.
- * Trạng thái thắng: tiles = [1, 2, ..., n*n-1, 0].
+ * Khác với 15-puzzle cổ điển: ảnh được chia thành ĐỦ n×n miếng (không thiếu góc),
+ * và có THÊM một ô trống (ô "đỗ") nằm ở góc TRÊN–TRÁI, NGOÀI lưới ảnh.
+ * Ví dụ ảnh 3×3 = 9 miếng thì ô trống là ô thứ 10 ở trên cùng bên trái.
+ *
+ * Bố cục lưới: rows = n+1 hàng, cols = n cột. Chỉ số i = row * cols + col.
+ *   - (0,0)            : ô đỗ / ô trống (giá trị 0 khi trống).
+ *   - (0, 1..n-1)      : ô "tường" không dùng (giá trị WALL) — không vẽ, không đi qua.
+ *   - (1..n, 0..n-1)   : n×n miếng ảnh, giá trị 1..n*n.
+ *
+ * Trạng thái thắng: ô (0,0) trống, các miếng 1..n*n xếp đúng thứ tự ở các hàng 1..n.
  */
 public class PuzzleGame {
 
-    private int n;
+    public static final int WALL = -1;
+
+    // Hướng vuốt
+    public static final int DIR_UP = 0;
+    public static final int DIR_DOWN = 1;
+    public static final int DIR_LEFT = 2;
+    public static final int DIR_RIGHT = 3;
+
+    private int n;                 // ảnh n×n
+    private int rows;              // n + 1
+    private int cols;             // n
     private int[] tiles;
-    private int blankIndex;       // vị trí ô trống
+    private int blankIndex;        // vị trí ô trống
     private int moves;
     private final Random random = new Random();
 
@@ -24,60 +40,93 @@ public class PuzzleGame {
 
     public void reset(int n) {
         this.n = n;
-        this.tiles = new int[n * n];
-        for (int i = 0; i < n * n - 1; i++) {
-            tiles[i] = i + 1;
+        this.rows = n + 1;
+        this.cols = n;
+        this.tiles = new int[rows * cols];
+
+        // Hàng 0: ô đỗ ở (0,0), các ô còn lại là tường
+        tiles[0] = 0;
+        for (int c = 1; c < cols; c++) {
+            tiles[c] = WALL;
         }
-        tiles[n * n - 1] = 0;
-        blankIndex = n * n - 1;
+        // Hàng 1..n: các miếng ảnh 1..n*n theo thứ tự
+        int v = 1;
+        for (int r = 1; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                tiles[r * cols + c] = v++;
+            }
+        }
+        blankIndex = 0;            // (0,0)
         moves = 0;
     }
 
-    public int getSize() {
-        return n;
+    public int getSize() { return n; }
+    public int getRows() { return rows; }
+    public int getCols() { return cols; }
+    public int getMoves() { return moves; }
+
+    /** Giá trị tại (row, col): 0 = trống, WALL = ô không dùng, còn lại là miếng. */
+    public int valueAt(int row, int col) { return tiles[row * cols + col]; }
+
+    public boolean isBlank(int row, int col) { return tiles[row * cols + col] == 0; }
+
+    public boolean isWall(int row, int col) { return tiles[row * cols + col] == WALL; }
+
+    /** Chỉ số ô hàng xóm theo hướng dir, hoặc -1 nếu ngoài biên hoặc là tường. */
+    private int neighbor(int index, int dir) {
+        int r = index / cols;
+        int c = index % cols;
+        switch (dir) {
+            case DIR_UP:    r--; break;
+            case DIR_DOWN:  r++; break;
+            case DIR_LEFT:  c--; break;
+            case DIR_RIGHT: c++; break;
+            default: return -1;
+        }
+        if (r < 0 || r >= rows || c < 0 || c >= cols) return -1;
+        int idx = r * cols + c;
+        if (tiles[idx] == WALL) return -1;
+        return idx;
     }
 
-    public int getMoves() {
-        return moves;
-    }
-
-    /** Giá trị tại (row, col); 0 nghĩa là ô trống. */
-    public int valueAt(int row, int col) {
-        return tiles[row * n + col];
-    }
-
-    public boolean isBlank(int row, int col) {
-        return tiles[row * n + col] == 0;
+    private static int opposite(int dir) {
+        switch (dir) {
+            case DIR_UP: return DIR_DOWN;
+            case DIR_DOWN: return DIR_UP;
+            case DIR_LEFT: return DIR_RIGHT;
+            case DIR_RIGHT: return DIR_LEFT;
+            default: return -1;
+        }
     }
 
     /**
-     * Xáo trộn bằng cách thực hiện nhiều bước đi hợp lệ ngẫu nhiên từ trạng thái
-     * đã giải. Cách này LUÔN tạo ra thế cờ giải được (khác với hoán vị bừa).
-     * Sau khi xáo, đặt lại bộ đếm bước về 0.
+     * Xáo trộn bằng nhiều bước đi hợp lệ ngẫu nhiên từ trạng thái đã giải
+     * -> LUÔN tạo ra thế giải được. Sau khi xáo, đặt lại bộ đếm bước.
      */
     public void shuffle() {
-        int steps = n * n * 40;        // đủ rối cho mọi cỡ bàn
+        int steps = rows * cols * 40;
         int lastBlank = -1;
         for (int s = 0; s < steps; s++) {
-            int[] neighbors = neighborsOfBlank();
             int count = 0;
             int[] valid = new int[4];
-            for (int nb : neighbors) {
-                if (nb >= 0 && nb != lastBlank) {  // tránh đi lùi ngay lập tức
+            for (int d = 0; d < 4; d++) {
+                int nb = neighbor(blankIndex, d);
+                if (nb >= 0 && nb != lastBlank) {
                     valid[count++] = nb;
                 }
             }
-            if (count == 0) {            // hiếm gặp; cho phép tất cả
-                for (int nb : neighbors) {
+            if (count == 0) {
+                for (int d = 0; d < 4; d++) {
+                    int nb = neighbor(blankIndex, d);
                     if (nb >= 0) valid[count++] = nb;
                 }
             }
+            if (count == 0) break;     // an toàn (không xảy ra)
             int target = valid[random.nextInt(count)];
             lastBlank = blankIndex;
             swap(blankIndex, target);
             blankIndex = target;
         }
-        // Đảm bảo không vô tình ở trạng thái đã thắng
         if (isSolved()) {
             shuffle();
             return;
@@ -85,31 +134,47 @@ public class PuzzleGame {
         moves = 0;
     }
 
-    /** Trả về 4 chỉ số hàng xóm của ô trống (trên, dưới, trái, phải); -1 nếu ngoài biên. */
-    private int[] neighborsOfBlank() {
-        int row = blankIndex / n;
-        int col = blankIndex % n;
-        int up = row > 0 ? (row - 1) * n + col : -1;
-        int down = row < n - 1 ? (row + 1) * n + col : -1;
-        int left = col > 0 ? row * n + (col - 1) : -1;
-        int right = col < n - 1 ? row * n + (col + 1) : -1;
-        return new int[]{up, down, left, right};
+    /** Thử trượt miếng tại (row, col) vào ô trống nếu chúng kề nhau. */
+    public boolean tryMove(int row, int col) {
+        int index = row * cols + col;
+        if (index < 0 || index >= tiles.length) return false;
+        if (tiles[index] == WALL || index == blankIndex) return false;
+        for (int d = 0; d < 4; d++) {
+            if (neighbor(index, d) == blankIndex) {
+                swap(index, blankIndex);
+                blankIndex = index;
+                moves++;
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
-     * Thử trượt ô tại (row, col) vào ô trống nếu chúng kề nhau.
-     * @return true nếu có nước đi.
+     * Trượt đúng miếng tại (row, col) theo hướng dir vào ô trống.
+     * Chỉ thành công nếu ô trống đúng là hàng xóm của miếng theo hướng đó.
+     * Dùng cho thao tác "kéo gạt từng miếng".
      */
-    public boolean tryMove(int row, int col) {
-        int index = row * n + col;
-        if (index == blankIndex) return false;
-        int br = blankIndex / n;
-        int bc = blankIndex % n;
-        boolean adjacent = (row == br && Math.abs(col - bc) == 1)
-                || (col == bc && Math.abs(row - br) == 1);
-        if (!adjacent) return false;
+    public boolean tryMoveTile(int row, int col, int dir) {
+        int index = row * cols + col;
+        if (index < 0 || index >= tiles.length) return false;
+        if (tiles[index] == WALL || index == blankIndex) return false;
+        if (neighbor(index, dir) != blankIndex) return false;
         swap(index, blankIndex);
         blankIndex = index;
+        moves++;
+        return true;
+    }
+
+    /**
+     * Trượt theo hướng vuốt dir: miếng nằm phía đối diện ô trống sẽ trượt theo
+     * hướng dir để lấp vào ô trống. (Vuốt phải -> miếng bên trái ô trống đi sang phải.)
+     */
+    public boolean tryMoveDirection(int dir) {
+        int src = neighbor(blankIndex, opposite(dir));
+        if (src < 0) return false;
+        swap(src, blankIndex);
+        blankIndex = src;
         moves++;
         return true;
     }
@@ -121,9 +186,13 @@ public class PuzzleGame {
     }
 
     public boolean isSolved() {
-        for (int i = 0; i < n * n - 1; i++) {
-            if (tiles[i] != i + 1) return false;
+        if (tiles[0] != 0) return false;
+        int v = 1;
+        for (int r = 1; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                if (tiles[r * cols + c] != v++) return false;
+            }
         }
-        return tiles[n * n - 1] == 0;
+        return true;
     }
 }
